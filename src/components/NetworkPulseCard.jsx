@@ -4,6 +4,9 @@ import Icon from './Icon.jsx'
 import Skeleton from './Skeleton.jsx'
 import { describeDifficulty } from './seriesLabel.js'
 import { CARD, CARD_LABEL, CARD_VALUE } from '../lib/typography.js'
+import { fetchJson } from '../lib/fetchJson.js'
+
+const HASH_RATE_RETRY_MS = 60_000
 
 const HASH_RATE_TOOLTIP  = 'Total computational power securing the Bitcoin network, measured in exahashes per second. Rising hash rate signals miner confidence; a sharp drop can signal miner stress or capitulation.'
 const DIFFICULTY_TOOLTIP = 'Adjusts every ~2,016 blocks (~2 weeks) to keep average block times near 10 minutes. A positive adjustment means blocks were found faster than target — network is growing. Negative means slower — miners left or difficulty was too high.'
@@ -55,16 +58,25 @@ export default function NetworkPulseCard({ difficulty, loading, hashRateTrend })
     : null
   const diffInterp      = diffInterpretation(diffChange)
 
-  const [hashRate, setHashRate] = useState(null)
+  const [hashRate, setHashRate]             = useState(null)
+  const [hashRateFailed, setHashRateFailed] = useState(false)
+  // Fetched once, then retried each minute only while it is still missing. A
+  // single failed request used to leave the skeleton up until a reload.
   useEffect(() => {
-    fetch('https://mempool.space/api/v1/mining/hashrate/3d')
-      .then(r => r.json())
-      .then(json => {
-        if (json?.currentHashrate != null) {
-          setHashRate((json.currentHashrate / 1e18).toFixed(1))
-        }
-      })
-      .catch(() => {})
+    let active = true
+    let timer
+    async function load() {
+      const json = await fetchJson('https://mempool.space/api/v1/mining/hashrate/3d').catch(() => null)
+      if (!active) return
+      if (json?.currentHashrate != null) {
+        setHashRate((json.currentHashrate / 1e18).toFixed(1))
+      } else {
+        setHashRateFailed(true)
+        timer = setTimeout(load, HASH_RATE_RETRY_MS)
+      }
+    }
+    load()
+    return () => { active = false; clearTimeout(timer) }
   }, [])
 
   return (
@@ -88,7 +100,9 @@ export default function NetworkPulseCard({ difficulty, loading, hashRateTrend })
           <div className="mt-2">
             {hashRate != null
               ? <p className={`${CARD_VALUE.base} text-accent tabular-nums`}>{hashRate} <span className="text-base font-semibold">EH/s</span></p>
-              : <Skeleton className="h-8 w-20" />
+              : hashRateFailed
+                ? <p className={`${CARD_VALUE.base} text-quiet`}>—</p>
+                : <Skeleton className="h-8 w-20" />
             }
             {hashRate != null && hashRateTrend != null && (
               <p className={`mt-1 flex items-center gap-1 text-xs font-medium tabular-nums ${hashRateTrend >= 0 ? 'text-up' : 'text-down'}`}>
