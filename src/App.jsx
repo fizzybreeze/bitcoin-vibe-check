@@ -45,6 +45,7 @@ import SatoshiQuote from './components/SatoshiQuote.jsx'
 import PriceChartCard from './components/PriceChartCard.jsx'
 import Wordmark from './components/Wordmark.jsx'
 import { WORDMARK_TEXT } from './lib/wordmark.js'
+import { fetchJson } from './lib/fetchJson.js'
 
 const CACHE_KEY = 'btc-cache'
 const VOL_HISTORY_KEY = 'btc-vol-history'
@@ -71,16 +72,16 @@ const WS_SYMBOL_MAP = {
 
 async function loadData() {
   const [paprikaTickerRes, feesRes, heightRes, fngRes, diffRes, paprikaGlobalRes, mempoolRes, blocksRes, lightningRes, krakenTickerRes] = await Promise.allSettled([
-    fetch('https://api.coinpaprika.com/v1/tickers/btc-bitcoin').then(r => r.json()),
-    fetch('https://mempool.space/api/v1/fees/recommended').then(r => r.json()),
-    fetch('https://mempool.space/api/blocks/tip/height').then(r => r.json()),
-    fetch('https://api.alternative.me/fng/?limit=30').then(r => r.json()),
-    fetch('https://mempool.space/api/v1/difficulty-adjustment').then(r => r.json()),
-    fetch('https://api.coinpaprika.com/v1/global').then(r => r.json()),
-    fetch('https://mempool.space/api/mempool').then(r => r.json()),
-    fetch('https://mempool.space/api/v1/blocks').then(r => r.json()),
-    fetch('https://mempool.space/api/v1/lightning/statistics/latest').then(r => r.json()),
-    fetch('https://api.kraken.com/0/public/Ticker?pair=XBTUSD,XBTGBP,XBTEUR,XBTCAD,XBTCHF').then(r => r.json()),
+    fetchJson('https://api.coinpaprika.com/v1/tickers/btc-bitcoin'),
+    fetchJson('https://mempool.space/api/v1/fees/recommended'),
+    fetchJson('https://mempool.space/api/blocks/tip/height'),
+    fetchJson('https://api.alternative.me/fng/?limit=30'),
+    fetchJson('https://mempool.space/api/v1/difficulty-adjustment'),
+    fetchJson('https://api.coinpaprika.com/v1/global'),
+    fetchJson('https://mempool.space/api/mempool'),
+    fetchJson('https://mempool.space/api/v1/blocks'),
+    fetchJson('https://mempool.space/api/v1/lightning/statistics/latest'),
+    fetchJson('https://api.kraken.com/0/public/Ticker?pair=XBTUSD,XBTGBP,XBTEUR,XBTCAD,XBTCHF'),
   ])
 
   // Unwrap only. Every decision about what a missing body means — and which
