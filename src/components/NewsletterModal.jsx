@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import BeehiivEmbed from './BeehiivEmbed.jsx'
 import useDialogFocus from '../hooks/useDialogFocus.js'
 import Icon from './Icon.jsx'
+import { readStored, writeStored } from '../lib/safeStorage.js'
 
 // Dismissal is remembered here rather than in component state so it survives a
 // reload. The e2e suite sets the same key to suppress the modal instead of
@@ -13,13 +14,13 @@ export default function NewsletterModal() {
   const dialogRef = useRef(null)
 
   useEffect(() => {
-    if (localStorage.getItem(PROMPTED_KEY)) return
+    if (readStored(PROMPTED_KEY)) return
     const id = setTimeout(() => setShow(true), 5000)
     return () => clearTimeout(id)
   }, [])
 
   function dismiss() {
-    localStorage.setItem(PROMPTED_KEY, 'true')
+    writeStored(PROMPTED_KEY, 'true')
     setShow(false)
   }
 

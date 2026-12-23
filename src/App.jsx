@@ -46,6 +46,8 @@ import PriceChartCard from './components/PriceChartCard.jsx'
 import Wordmark from './components/Wordmark.jsx'
 import { WORDMARK_TEXT } from './lib/wordmark.js'
 import { fetchJson } from './lib/fetchJson.js'
+import { readStored, readStoredJson, writeStored } from './lib/safeStorage.js'
+import { cleanVolumeHistory, recordVolume } from './lib/volumeHistory.js'
 
 const CACHE_KEY = 'btc-cache'
 const VOL_HISTORY_KEY = 'btc-vol-history'
@@ -120,7 +122,7 @@ function fetchChartForKey(key) {
 }
 
 function readCache() {
-  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null') } catch { return null }
+  return readStoredJson(CACHE_KEY)
 }
 
 function writeCache(data) {
@@ -155,26 +157,21 @@ function writeCache(data) {
   if (data.lastBlockTs    != null) patch.lastBlockTs    = data.lastBlockTs
   if (data.lightning      != null) patch.lightning      = data.lightning
   if (data.athUsd         != null) patch.athUsd         = data.athUsd
-  localStorage.setItem(CACHE_KEY, JSON.stringify({ ...prev, ...patch }))
+  // A refused write must not reach the caller: this runs before `setData`, so a
+  // throw here left every card on its skeleton with live data in hand.
+  writeStored(CACHE_KEY, JSON.stringify({ ...prev, ...patch }))
 }
 
 function readVolumeHistory() {
-  try { return JSON.parse(localStorage.getItem(VOL_HISTORY_KEY) || '[]') } catch { return [] }
+  return cleanVolumeHistory(readStoredJson(VOL_HISTORY_KEY))
 }
 
 function updateVolumeHistory(volumeUsd) {
-  if (volumeUsd == null) return readVolumeHistory()
-  const today   = new Date().toISOString().slice(0, 10)
   const history = readVolumeHistory()
-  const last    = history[history.length - 1]
-  if (last?.date === today) {
-    history[history.length - 1] = { date: today, volume: volumeUsd }
-  } else {
-    history.push({ date: today, volume: volumeUsd })
-  }
-  const trimmed = history.slice(-7)
-  localStorage.setItem(VOL_HISTORY_KEY, JSON.stringify(trimmed))
-  return trimmed
+  if (volumeUsd == null) return history
+  const next = recordVolume(history, new Date().toISOString().slice(0, 10), volumeUsd)
+  writeStored(VOL_HISTORY_KEY, JSON.stringify(next))
+  return next
 }
 
 function playBlockThud(ctx) {
@@ -267,7 +264,7 @@ export default function App() {
 
   const [isShareOpen, setIsShareOpen] = useState(false)
   const [isPriceAlertsOpen, setIsPriceAlertsOpen] = useState(false)
-  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem(SOUND_KEY) === 'true')
+  const [soundEnabled, setSoundEnabled] = useState(() => readStored(SOUND_KEY) === 'true')
   // The theme the page is painted in. Owned here rather than by the toggle,
   // because `ShareCanvas` rasterises outside the stylesheet and has to be told
   // which palette to draw with.
@@ -626,7 +623,7 @@ export default function App() {
   function handleSoundToggle() {
     const next = !soundEnabled
     setSoundEnabled(next)
-    localStorage.setItem(SOUND_KEY, next ? 'true' : 'false')
+    writeStored(SOUND_KEY, next ? 'true' : 'false')
     if (next && !audioCtxRef.current) {
       // The button click is a user gesture — safe to create AudioContext immediately
       audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)()

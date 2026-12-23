@@ -3,7 +3,7 @@
 // they lived in App.jsx — nothing there is importable without the whole file —
 // so making them cheap to exercise is most of what the extraction buys.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, act } from '@testing-library/react'
 import NetworkPulseCard from '../NetworkPulseCard.jsx'
 import NetworkHeartbeatCard from '../NetworkHeartbeatCard.jsx'
 import RecentBlocksCard from '../RecentBlocksCard.jsx'
@@ -97,6 +97,56 @@ describe('NetworkPulseCard', () => {
     const trend = await screen.findByText(/-4\.3% \(30d\)/)
     expect(trend.className).toContain('text-down')
     expect(container.querySelector('[data-icon="triangle-down"]')).toBeTruthy()
+  })
+
+  // It was a one-shot fetch: a single failure left the skeleton pulsing until
+  // the page was reloaded.
+  describe('when the hash rate does not arrive', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { cleanup(); vi.useRealTimers() })
+
+    const renderCard = () =>
+      render(<NetworkPulseCard difficulty={{ difficultyChange: 3.2, remainingBlocks: 1008 }} loading={false} hashRateTrend={null} />)
+    const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+    it('says so with a dash, then fills in when a retry succeeds', async () => {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ json: async () => ({ currentHashrate: 812e18 }) }))
+      const { container } = renderCard()
+      expect(container.querySelector('.animate-pulse')).toBeTruthy()
+
+      await settle()
+      expect(container.querySelector('.animate-pulse')).toBeNull()
+      expect(screen.getByText('—')).toBeTruthy()
+
+      await settle(60_000)
+      expect(screen.getByText('812.0')).toBeTruthy()
+      expect(screen.queryByText('—')).toBeNull()
+    })
+
+    it('treats an answer with no usable figure as a failure', async () => {
+      stubFetch({ currentHashrate: null })
+      renderCard()
+      await settle()
+      expect(screen.getByText('—')).toBeTruthy()
+    })
+
+    it('stops asking once it has the figure', async () => {
+      stubFetch({ currentHashrate: 812e18 })
+      renderCard()
+      await settle(300_000)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops retrying when the card unmounts', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+      const { unmount } = renderCard()
+      await settle()
+      unmount()
+      await settle(300_000)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
   })
 })
 
