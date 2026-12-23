@@ -190,6 +190,7 @@ src/
     calculations.js          Vibe Score, ATH distance, sats per fiat, supply issued, hash trend
     marketData.js            raw upstream responses → the state App holds, and which source
                              stands in for which (and which deliberately has no stand-in)
+    fetchJson.js             fetch + JSON with a deadline, so one stalled source cannot hold the page
     ohlc.js                  Kraken OHLC primitives — URL building, unwrapping, candle parsing,
                              and the in-flight dedupe the three daily-candle callers share
     chartSeries.js           which candles the chart draws, in which currency, and the socket
